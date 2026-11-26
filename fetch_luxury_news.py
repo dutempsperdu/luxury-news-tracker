@@ -6,25 +6,23 @@ from calendar import timegm
 from datetime import datetime, timedelta, timezone
 
 import feedparser
-import requests
+from curl_cffi import requests
 
-# Core native B2B RSS feeds + Google News RSS proxies for Cloudflare-blocked sites
+# Native B2B RSS feeds first; fallback URLs used only if native is blocked
 FEEDS = {
-    "BoF": "https://news.google.com/rss/search?q=site:businessoffashion.com&hl=en-US&gl=US&ceid=US:en",
-    "WWD": "https://wwd.com/feed/",
-    "FashionNetwork_FR": "https://fr.fashionnetwork.com/rss/feed/fr,0.xml",
-    "Journal_du_Luxe": "https://www.journalduluxe.fr/rss",
-    "Glossy": "https://www.glossy.co/feed/",
-    "Premium_Beauty_News": "https://www.premiumbeautynews.com/spip.php?page=backend",
-    "Luxe_co": "https://luxe.co/feed",
-    "Jing_Daily": "https://news.google.com/rss/search?q=site:jingdaily.com&hl=en-US&gl=US&ceid=US:en",
-}
-
-HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
-    )
+    "BoF": [
+        "https://www.businessoffashion.com/arc/outboundfeeds/rss/",
+        "https://news.google.com/rss/search?q=site:businessoffashion.com&hl=en-US&gl=US&ceid=US:en",
+    ],
+    "WWD": ["https://wwd.com/feed/"],
+    "FashionNetwork_FR": ["https://fr.fashionnetwork.com/rss/feed/fr,0.xml"],
+    "Journal_du_Luxe": ["https://www.journalduluxe.fr/rss"],
+    "Glossy": ["https://www.glossy.co/feed/"],
+    "Global_Cosmetics_News": ["https://www.globalcosmeticsnews.com/feed/"],
+    "Luxe_co": ["https://luxe.co/feed"],
+    "Jing_Daily": [
+        "https://news.google.com/rss/search?q=site:jingdaily.com&hl=en-US&gl=US&ceid=US:en"
+    ],
 }
 
 OUTPUT_DIR = "daily_csv"
@@ -60,18 +58,28 @@ def fetch_all_news() -> tuple[list[dict], str]:
     start_utc = end_utc - timedelta(days=1)
     target_date_str = start_utc.strftime("%Y-%m-%d")
 
-    print(f"[INFO] Window: {start_utc.strftime('%Y-%m-%d %H:%M UTC')} -> {end_utc.strftime('%Y-%m-%d %H:%M UTC')}")
+    print(
+        f"[INFO] Window: {start_utc.strftime('%Y-%m-%d %H:%M UTC')} "
+        f"-> {end_utc.strftime('%Y-%m-%d %H:%M UTC')}"
+    )
 
     seen_urls = set()
     rows = []
 
-    for source_name, url in FEEDS.items():
-        try:
-            resp = requests.get(url, headers=HEADERS, timeout=30)
-            resp.raise_for_status()
-            feed = feedparser.parse(resp.content)
-        except Exception as e:
-            print(f"[WARN] Failed to fetch {source_name}: {e}")
+    for source_name, urls in FEEDS.items():
+        feed = None
+        for idx, url in enumerate(urls):
+            try:
+                resp = requests.get(url, impersonate="chrome", timeout=30)
+                resp.raise_for_status()
+                feed = feedparser.parse(resp.content)
+                if idx > 0:
+                    print(f"[INFO] {source_name} used fallback URL")
+                break
+            except Exception as e:
+                print(f"[WARN] {source_name} attempt {idx + 1} failed: {e}")
+
+        if not feed:
             continue
 
         total_entries = len(feed.entries)
@@ -93,7 +101,9 @@ def fetch_all_news() -> tuple[list[dict], str]:
                 continue
 
             pub_str = pub_dt.strftime("%Y-%m-%d %H:%M UTC")
-            description = clean_html(entry.get("summary") or entry.get("description") or "")[:500]
+            description = clean_html(
+                entry.get("summary") or entry.get("description") or ""
+            )[:500]
             author = clean_html(entry.get("author", ""))
 
             seen_urls.add(link)
@@ -118,7 +128,15 @@ def save_daily_csv(rows: list[dict], target_date_str: str) -> str:
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     filepath = os.path.join(OUTPUT_DIR, f"luxury_news_{target_date_str}.csv")
 
-    fieldnames = ["date_fetched", "published_at", "source", "author", "title", "description", "url"]
+    fieldnames = [
+        "date_fetched",
+        "published_at",
+        "source",
+        "author",
+        "title",
+        "description",
+        "url",
+    ]
     with open(filepath, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
