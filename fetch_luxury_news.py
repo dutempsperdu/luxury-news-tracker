@@ -25,7 +25,6 @@ HEADERS = {
     )
 }
 
-HOURS_LOOKBACK = 24
 OUTPUT_DIR = "daily_csv"
 
 
@@ -46,9 +45,15 @@ def is_noise(title: str) -> bool:
     return any(k in lower for k in noise_keywords)
 
 
-def fetch_all_news() -> list[dict]:
+def fetch_all_news() -> tuple[list[dict], str]:
     now_utc = datetime.now(timezone.utc)
-    cutoff = now_utc - timedelta(hours=HOURS_LOOKBACK)
+    # Strict window: D-1 00:00:00 UTC (inclusive) to D 00:00:00 UTC (exclusive)
+    end_utc = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+    start_utc = end_utc - timedelta(days=1)
+    target_date_str = start_utc.strftime("%Y-%m-%d")
+
+    print(f"[INFO] Window: {start_utc.strftime('%Y-%m-%d %H:%M UTC')} -> {end_utc.strftime('%Y-%m-%d %H:%M UTC')}")
+
     seen_urls = set()
     rows = []
 
@@ -72,14 +77,14 @@ def fetch_all_news() -> list[dict]:
                 continue
 
             time_struct = entry.get("published_parsed") or entry.get("updated_parsed")
-            if time_struct:
-                pub_dt = datetime.fromtimestamp(mktime(time_struct), tz=timezone.utc)
-                if pub_dt < cutoff:
-                    continue
-                pub_str = pub_dt.strftime("%Y-%m-%d %H:%M UTC")
-            else:
-                pub_str = ""
+            if not time_struct:
+                continue
 
+            pub_dt = datetime.fromtimestamp(mktime(time_struct), tz=timezone.utc)
+            if not (start_utc <= pub_dt < end_utc):
+                continue
+
+            pub_str = pub_dt.strftime("%Y-%m-%d %H:%M UTC")
             description = clean_html(entry.get("summary") or entry.get("description") or "")[:500]
 
             seen_urls.add(link)
@@ -96,14 +101,12 @@ def fetch_all_news() -> list[dict]:
         print(f"[INFO] {source_name:<22} | Raw: {total_entries:<3} | Kept: {kept_count}")
 
     rows.sort(key=lambda x: x["published_at"], reverse=True)
-    return rows
+    return rows, target_date_str
 
 
-def save_daily_csv(rows: list[dict]) -> str:
+def save_daily_csv(rows: list[dict], target_date_str: str) -> str:
     os.makedirs(OUTPUT_DIR, exist_ok=True)
-    # Use yesterday's date for the CSV filename (e.g., to generate 2026-11-25 when run on 2026-11-26)
-    target_date = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
-    filepath = os.path.join(OUTPUT_DIR, f"luxury_news_{target_date}.csv")
+    filepath = os.path.join(OUTPUT_DIR, f"luxury_news_{target_date_str}.csv")
 
     fieldnames = ["date_fetched", "published_at", "source", "title", "description", "url"]
     with open(filepath, "w", newline="", encoding="utf-8-sig") as f:
@@ -115,6 +118,6 @@ def save_daily_csv(rows: list[dict]) -> str:
 
 
 if __name__ == "__main__":
-    articles = fetch_all_news()
-    output_file = save_daily_csv(articles)
-    print(f"\n[OK] Saved {len(articles)} articles -> {output_file}")
+    articles, target_date = fetch_all_news()
+    output_file = save_daily_csv(articles, target_date)
+    print(f"\n[OK] Saved {len(articles)} articles for {target_date} -> {output_file}")
