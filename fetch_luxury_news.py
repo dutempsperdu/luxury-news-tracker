@@ -93,12 +93,14 @@ def fetch_all_news() -> tuple[list[dict], str]:
 
             pub_str = pub_dt.strftime("%Y-%m-%d %H:%M UTC")
             description = clean_html(entry.get("summary") or entry.get("description") or "")[:500]
+            author = clean_html(entry.get("author", ""))
 
             seen_urls.add(link)
             rows.append({
                 "date_fetched": now_utc.strftime("%Y-%m-%d"),
                 "published_at": pub_str,
                 "source": source_name,
+                "author": author,
                 "title": title,
                 "description": description,
                 "url": link,
@@ -115,7 +117,7 @@ def save_daily_csv(rows: list[dict], target_date_str: str) -> str:
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     filepath = os.path.join(OUTPUT_DIR, f"luxury_news_{target_date_str}.csv")
 
-    fieldnames = ["date_fetched", "published_at", "source", "title", "description", "url"]
+    fieldnames = ["date_fetched", "published_at", "source", "author", "title", "description", "url"]
     with open(filepath, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
