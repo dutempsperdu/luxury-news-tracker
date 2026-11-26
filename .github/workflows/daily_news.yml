@@ -1,10 +1,9 @@
-name: Daily Luxury News CSV
+name: Daily Luxury News Fetcher
 
 on:
   schedule:
-    # Runs daily at 07:30 UTC (08:30 Paris winter time / 09:30 summer time)
     - cron: "15 0 * * *"
-  workflow_dispatch: # Allows you to trigger it manually anytime
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,6 +11,7 @@ permissions:
 jobs:
   fetch-and-commit:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -22,7 +22,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install requests feedparser
+        run: pip install curl_cffi feedparser
 
       - name: Run fetcher script
         run: python fetch_luxury_news.py
