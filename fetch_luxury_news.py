@@ -8,15 +8,16 @@ from datetime import datetime, timedelta, timezone
 import feedparser
 import requests
 
-# Core native B2B RSS feeds only
+# Core native B2B RSS feeds + Google News RSS proxies for Cloudflare-blocked sites
 FEEDS = {
-    "BoF": "https://www.businessoffashion.com/arc/outboundfeeds/rss/",
+    "BoF": "https://news.google.com/rss/search?q=site:businessoffashion.com&hl=en-US&gl=US&ceid=US:en",
     "WWD": "https://wwd.com/feed/",
     "FashionNetwork_FR": "https://fr.fashionnetwork.com/rss/feed/fr,0.xml",
     "Journal_du_Luxe": "https://www.journalduluxe.fr/rss",
     "Glossy": "https://www.glossy.co/feed/",
     "Premium_Beauty_News": "https://www.premiumbeautynews.com/spip.php?page=backend",
     "Luxe_co": "https://luxe.co/feed",
+    "Jing_Daily": "https://news.google.com/rss/search?q=site:jingdaily.com&hl=en-US&gl=US&ceid=US:en",
 }
 
 HEADERS = {
@@ -66,7 +67,7 @@ def fetch_all_news() -> tuple[list[dict], str]:
 
     for source_name, url in FEEDS.items():
         try:
-            resp = requests.get(url, headers=HEADERS, timeout=15)
+            resp = requests.get(url, headers=HEADERS, timeout=30)
             resp.raise_for_status()
             feed = feedparser.parse(resp.content)
         except Exception as e:
