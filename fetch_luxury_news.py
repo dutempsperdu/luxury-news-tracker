@@ -16,6 +16,7 @@ FEEDS = {
     "Journal_du_Luxe": "https://www.journalduluxe.fr/rss",
     "Glossy": "https://www.glossy.co/feed/",
     "Premium_Beauty_News": "https://www.premiumbeautynews.com/spip.php?page=backend",
+    "Luxe_co": "https://luxe.co/feed",
 }
 
 HEADERS = {
@@ -38,9 +39,15 @@ def clean_html(raw_text: str) -> str:
 
 
 def is_noise(title: str) -> bool:
-    if not title or len(title.strip()) < 15:
+    if not title:
         return True
-    lower = title.lower()
+    clean = title.strip()
+    # Chinese headlines are much shorter in character count than EN/FR
+    has_cjk = bool(re.search(r"[\u4e00-\u9fff]", clean))
+    min_len = 6 if has_cjk else 15
+    if len(clean) < min_len:
+        return True
+    lower = clean.lower()
     noise_keywords = ["application error", "client-side exception"]
     return any(k in lower for k in noise_keywords)
 
