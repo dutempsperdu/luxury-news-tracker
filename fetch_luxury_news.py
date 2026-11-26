@@ -2,8 +2,8 @@ import csv
 import html
 import os
 import re
+from calendar import timegm
 from datetime import datetime, timedelta, timezone
-from time import mktime
 
 import feedparser
 import requests
@@ -80,7 +80,7 @@ def fetch_all_news() -> tuple[list[dict], str]:
             if not time_struct:
                 continue
 
-            pub_dt = datetime.fromtimestamp(mktime(time_struct), tz=timezone.utc)
+            pub_dt = datetime.fromtimestamp(timegm(time_struct), tz=timezone.utc)
             if not (start_utc <= pub_dt < end_utc):
                 continue
 
